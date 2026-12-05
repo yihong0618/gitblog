@@ -185,11 +185,11 @@ My personal blog([About Me](https://github.com/yihong0618/gitblog/issues/282)) u
 - [这个博客开源了](https://github.com/yihong0618/gitblog/issues/177)--2020-08-20
 - [vscode-gcores开发笔记1](https://github.com/yihong0618/gitblog/issues/102)--2020-01-19
 ## 最近更新
+- [影之刃与传承](https://github.com/yihong0618/gitblog/issues/352)--2026-12-05
 - [AI 时代我的生产力下降了 500%](https://github.com/yihong0618/gitblog/issues/351)--2026-11-11
 - [可怜](https://github.com/yihong0618/gitblog/issues/350)--2026-11-05
 - [xintao](https://github.com/yihong0618/gitblog/issues/349)--2026-10-23
 - [来 DOTA](https://github.com/yihong0618/gitblog/issues/348)--2026-10-08
-- [新生代 VS 老欧洲](https://github.com/yihong0618/gitblog/issues/347)--2026-08-27
 ## 2019
 
 - [2019最后一天，不是总结的总结](https://github.com/yihong0618/gitblog/issues/97)--2019-12-31
@@ -535,6 +535,9 @@ My personal blog([About Me](https://github.com/yihong0618/gitblog/issues/282)) u
 - [明天小十一就2岁了](https://github.com/yihong0618/gitblog/issues/75)--2019-11-09
 </details>
 
+## 游戏
+
+- [影之刃与传承](https://github.com/yihong0618/gitblog/issues/352)--2026-12-05
 ## TODO
 TODO list from [Postgres 需要学的东西](https://github.com/yihong0618/gitblog/issues/234)--17 jobs to do--2 jobs done
 - [x] GUC
