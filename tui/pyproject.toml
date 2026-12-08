@@ -23,7 +23,10 @@ Blog = "https://blog.yihong0618.me"
 yihong0618-blog = "yihong0618_blog.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=9.0.3", "pytest-asyncio>=0.23"]
+
+[tool.uv.dependency-groups]
+dev = { requires-python = ">=3.10" }
 
 [build-system]
 requires = ["uv_build>=0.12.1,<0.13.0"]
