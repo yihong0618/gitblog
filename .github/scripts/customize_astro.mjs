@@ -14,6 +14,7 @@ const postPagePath =
   process.argv[9] ?? "output/src/pages/posts/[...slug]/index.astro";
 const homePagePath = process.argv[10] ?? "output/src/pages/index.astro";
 const postsIndexPath = process.argv[11] ?? "output/src/pages/posts/[...page].astro";
+const tagPagePath = process.argv[12] ?? "output/src/pages/tags/[tag]/[...page].astro";
 const { SOCIAL_X_URL, SOCIAL_TELEGRAM_URL } = process.env;
 if (!SOCIAL_X_URL || !SOCIAL_TELEGRAM_URL) {
   throw new Error(
@@ -35,15 +36,15 @@ const defaultAboutNav = `        <li class="col-span-2">
 const tagNav = `        <li class="col-span-2">
           <a
             href={getRelativeLocaleUrl(locale, "tags/top")}
-            class:list={{ "active-nav": currentPath === "/tags/top" }}
+            class:list={{ "active-nav": isActive("/tags/top") }}
           >
             Top
           </a>
         </li>
         <li class="col-span-2">
           <a
-            href={getRelativeLocaleUrl(locale, "tags/about")}
-            class:list={{ "active-nav": currentPath === "/tags/about" }}
+            href={getRelativeLocaleUrl(locale, "posts/issue-282")}
+            class:list={{ "active-nav": isActive("/about") }}
           >
             {t.nav.about}
           </a>
@@ -56,7 +57,22 @@ if (matches !== 1) {
   );
 }
 
-await writeFile(headerPath, header.replace(defaultAboutNav, tagNav));
+const activeNavFunction = "const isActive = (path: string) => {";
+const customizedHeader = replaceExactly(
+  header.replace(defaultAboutNav, tagNav),
+  activeNavFunction,
+  `${activeNavFunction}
+  const [, section, slug] = currentPath.split("/");
+  if (section === "tags" && slug === "top") return path === "/tags/top";
+  if ((section === "tags" && slug === "about") || currentPath === "/posts/issue-282") {
+    return path === "/about";
+  }
+  if (path === "/tags/top") return false;
+`,
+  "navigation active-state function",
+  headerPath,
+);
+await writeFile(headerPath, customizedHeader);
 
 const socialsStart = config.indexOf("\n  socials:");
 const shareLinksStart = config.indexOf("\n  shareLinks:", socialsStart);
@@ -141,15 +157,33 @@ async function addCjkFontConfig(path) {
   await writeFile(path, source);
 }
 
+const newestPublishedFirst =
+  "(a, b) => b.data.pubDatetime.getTime() - a.data.pubDatetime.getTime()";
+
 async function sortPostsByPublishDate(path) {
   const source = await readFile(path, "utf8");
   const customizedSource = replaceExactly(
     source,
     "getSortedPosts(posts)",
-    `getSortedPosts(posts).sort(
-  (a, b) => b.data.pubDatetime.getTime() - a.data.pubDatetime.getTime()
-)`,
+    `getSortedPosts(posts).sort(${newestPublishedFirst})`,
     "post list sorting",
+    path,
+  );
+  await writeFile(path, customizedSource);
+}
+
+async function sortTopPostsByPublishDate(path) {
+  const source = await readFile(path, "utf8");
+  const paginate = "    return paginate(tagPosts, {";
+  const customizedSource = replaceExactly(
+    source,
+    paginate,
+    `    if (tag === "top") {
+      tagPosts.sort(${newestPublishedFirst});
+    }
+
+${paginate}`,
+    "tag pagination",
     path,
   );
   await writeFile(path, customizedSource);
@@ -257,6 +291,7 @@ await addOgCacheVersion(postPagePath);
 await Promise.all([
   sortPostsByPublishDate(homePagePath),
   sortPostsByPublishDate(postsIndexPath),
+  sortTopPostsByPublishDate(tagPagePath),
   addCjkOgFont(postOgPath, "url"),
   addCjkOgFont(siteOgPath, "context.url"),
 ]);

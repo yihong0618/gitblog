@@ -154,7 +154,9 @@ jobs:
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
         run: npm install --prefix output --prefer-offline --no-audit --no-fund
       - name: Customize Astro site
-        run: node .github/scripts/customize_astro.mjs
+        run: |
+          cp .github/astro/BodyEnd.astro output/src/custom/BodyEnd.astro
+          node .github/scripts/customize_astro.mjs
       - name: Build Astro site
         run: npm run build --prefix output
       - name: Verify RSS
