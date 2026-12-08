@@ -15,6 +15,7 @@ const postPagePath =
 const homePagePath = process.argv[10] ?? "output/src/pages/index.astro";
 const postsIndexPath = process.argv[11] ?? "output/src/pages/posts/[...page].astro";
 const tagPagePath = process.argv[12] ?? "output/src/pages/tags/[tag]/[...page].astro";
+const searchPagePath = process.argv[13] ?? "output/src/pages/search.astro";
 const { SOCIAL_X_URL, SOCIAL_TELEGRAM_URL } = process.env;
 if (!SOCIAL_X_URL || !SOCIAL_TELEGRAM_URL) {
   throw new Error(
@@ -275,6 +276,23 @@ async function addOgCacheVersion(path) {
   await writeFile(path, source);
 }
 
+async function customizeSearch(path) {
+  const source = await readFile(path, "utf8");
+  const scripts = [...source.matchAll(/<script>[\s\S]*?<\/script>/g)];
+  if (scripts.length !== 1 || !scripts[0][0].includes("new PagefindUI(")) {
+    throw new Error(`Expected the Pagefind search controller in ${path}`);
+  }
+  const controller = await readFile(new URL("../astro/search.ts", import.meta.url), "utf8");
+  const customized = source.replace(scripts[0][0], () => `<script>\n${controller}</script>`);
+  // Results mix Latin and CJK. Use installed faces to avoid resolving the web
+  // font's missing glyphs during the first result layout on a fresh visit.
+  const style = `<style is:global>
+  #pagefind-search .pagefind-ui__results-area {
+    font-family: ui-monospace, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  }`;
+  await writeFile(path, replaceExactly(customized, "<style is:global>", style, "search styles", path));
+}
+
 await mkdir(ogFontTargetDir, { recursive: true });
 await Promise.all([
   copyFile(
@@ -289,6 +307,7 @@ await Promise.all([
 await addCjkFontConfig(astroConfigPath);
 await addOgCacheVersion(postPagePath);
 await Promise.all([
+  customizeSearch(searchPagePath),
   sortPostsByPublishDate(homePagePath),
   sortPostsByPublishDate(postsIndexPath),
   sortTopPostsByPublishDate(tagPagePath),

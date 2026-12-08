@@ -1,5 +1,26 @@
+---
+import config from "@/config";
+import { getAssetPath } from "@/utils/withBase";
+---
+{import.meta.env.PROD && config.features.search === "pagefind" && (
+  <link rel="modulepreload" href={getAssetPath("pagefind/warm.js")} />
+)}
+
 <script>
   import { TransitionBeforePreparationEvent } from "astro:transitions/client";
+
+  // A reader heading for Search can start loading its worker before navigating.
+  function warmSearch(event: Event) {
+    const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("header a[href]");
+    if (!link || link.origin !== location.origin || !/\/search\/?$/.test(link.pathname)) return;
+    const warmup = link.pathname.replace(/\/search\/?$/, "/pagefind/warm.js");
+    void import(/* @vite-ignore */ warmup).catch(() => {});
+  }
+  if (import.meta.env.PROD) {
+    document.addEventListener("pointerover", warmSearch);
+    document.addEventListener("focusin", warmSearch);
+    document.addEventListener("pointerdown", warmSearch);
+  }
 
   // Keep the article link at the same viewport offset when Go back opens its list.
   const storageKey = "postListPosition";

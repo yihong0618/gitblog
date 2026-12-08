@@ -159,6 +159,8 @@ jobs:
           node .github/scripts/customize_astro.mjs
       - name: Build Astro site
         run: npm run build --prefix output
+      - name: Pack search index
+        run: node .github/scripts/pack_search.mjs
       - name: Verify RSS
         run: |
           test -s output/dist/rss.xml
