@@ -37,11 +37,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       issues: read
       id-token: write
       pages: write
     env:
+      PAGES_ARTIFACT_NAME: pages-artifact-${{ github.run_attempt }}
       GH_TOKEN: ${{ github.token }}
       REPO_OWNER: ${{ github.repository_owner }}
       REPOSITORY_NAME: ${{ github.event.repository.name }}
@@ -171,12 +173,26 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact
+        id: upload
         uses: actions/upload-pages-artifact@v5
         with:
-          name: pages-artifact
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: output/dist
+      - name: Wait for Pages artifact to appear in this run
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT_NAME"
+          for delay in 0 1 2 4 8 16; do
+            sleep "$delay"
+            if gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .id' | grep -Fxq "$ARTIFACT_ID"; then
+              exit 0
+            fi
+          done
+          echo "::error::Uploaded Pages artifact $ARTIFACT_ID did not appear in run $GITHUB_RUN_ID"
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
         with:
-          artifact_name: pages-artifact
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
