@@ -16,6 +16,7 @@ const homePagePath = process.argv[10] ?? "output/src/pages/index.astro";
 const postsIndexPath = process.argv[11] ?? "output/src/pages/posts/[...page].astro";
 const tagPagePath = process.argv[12] ?? "output/src/pages/tags/[tag]/[...page].astro";
 const searchPagePath = process.argv[13] ?? "output/src/pages/search.astro";
+const cardPath = process.argv[14] ?? "output/src/components/Card.astro";
 const { SOCIAL_X_URL, SOCIAL_TELEGRAM_URL } = process.env;
 if (!SOCIAL_X_URL || !SOCIAL_TELEGRAM_URL) {
   throw new Error(
@@ -96,14 +97,17 @@ const socialLinks = `
     { name: "telegram", url: ${JSON.stringify(SOCIAL_TELEGRAM_URL)} },
   ],`;
 
-await writeFile(
-  configPath,
+const siteConfig = replaceExactly(
   config.slice(0, socialsStart) + socialLinks + config.slice(shareLinksStart),
+  "  features: {",
+  "  features: {\n    toc: false,",
+  "features configuration",
+  configPath,
 );
+await writeFile(configPath, siteConfig);
 
 const generatedCommentsHeading =
   /\n## Comments\n(?=\n### [^\n]+\n\n\[View comment\]\()/;
-const githubCommentsHeading = "\n## Comments from GitHub issue\n";
 const generatedIssueAttribution =
   /^> Originally published as \[GitHub issue #\d+\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)\)\.\r?\n(?:\r?\n)?/m;
 let customizedCommentSections = 0;
@@ -115,10 +119,7 @@ for (const entry of await readdir(postsPath, { withFileTypes: true })) {
   const post = await readFile(postPath, "utf8");
   const issueUrl = post.match(generatedIssueAttribution)?.[1];
   const postWithoutAttribution = post.replace(generatedIssueAttribution, "");
-  let customizedPost = postWithoutAttribution.replace(
-    generatedCommentsHeading,
-    githubCommentsHeading,
-  );
+  let customizedPost = postWithoutAttribution.replace(generatedCommentsHeading, "");
   if (customizedPost !== postWithoutAttribution) customizedCommentSections += 1;
   if (issueUrl) {
     customizedPost = `${customizedPost.trimEnd()}\n\n<div class="not-prose" style="margin-top: 2rem;">
@@ -293,6 +294,18 @@ async function customizeSearch(path) {
   await writeFile(path, replaceExactly(customized, "<style is:global>", style, "search styles", path));
 }
 
+async function hideDuplicateCardDescription(path) {
+  const source = await readFile(path, "utf8");
+  const customized = replaceExactly(
+    source,
+    "<p>{description}</p>",
+    "{description.trim() !== title.trim() && <p>{description}</p>}",
+    "post card description",
+    path,
+  );
+  await writeFile(path, customized);
+}
+
 await mkdir(ogFontTargetDir, { recursive: true });
 await Promise.all([
   copyFile(
@@ -307,6 +320,7 @@ await Promise.all([
 await addCjkFontConfig(astroConfigPath);
 await addOgCacheVersion(postPagePath);
 await Promise.all([
+  hideDuplicateCardDescription(cardPath),
   customizeSearch(searchPagePath),
   sortPostsByPublishDate(homePagePath),
   sortPostsByPublishDate(postsIndexPath),
