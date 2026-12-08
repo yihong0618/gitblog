@@ -1,5 +1,7 @@
 
 [project]
+name = "gitblog"
+version = "0.1.0"
 dependencies = ["PyGithub==1.59.1", "feedgen", "marko", "markdown"]
 requires-python = ">=3.13"
 

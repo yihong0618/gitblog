@@ -1,0 +1,38 @@
+[project]
+name = "yihong0618-blog"
+version = "0.1.0"
+description = "Read yihong0618's GitHub-issue blog in your terminal (TUI)."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "yihong0618" }]
+requires-python = ">=3.9"
+dependencies = ["textual>=8.0,<9"]
+keywords = ["blog", "github", "issues", "terminal", "textual", "tui"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Terminals",
+]
+
+[project.urls]
+Homepage = "https://github.com/yihong0618/gitblog"
+Blog = "https://blog.yihong0618.me"
+
+[project.scripts]
+yihong0618-blog = "yihong0618_blog.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# `uvx --from ./tui` rebuilds when the source changes, not only pyproject.toml
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
