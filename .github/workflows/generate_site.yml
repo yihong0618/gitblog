@@ -156,13 +156,13 @@ jobs:
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
         run: npm install --prefix output --prefer-offline --no-audit --no-fund
       - name: Customize Astro site
-        run: |
-          cp .github/astro/BodyEnd.astro output/src/custom/BodyEnd.astro
-          node .github/scripts/customize_astro.mjs
+        run: node .github/scripts/customize_astro.mjs
       - name: Build Astro site
         run: npm run build --prefix output
-      - name: Pack search index
+      - name: Pack search index & optimize HTML
         run: node .github/scripts/pack_search.mjs
+      - name: Verify optimized site
+        run: node .github/scripts/verify_site.mjs output/dist
       - name: Verify RSS
         run: |
           test -s output/dist/rss.xml
