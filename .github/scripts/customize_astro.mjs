@@ -287,8 +287,17 @@ async function optimizeAstroConfig(path) {
   source = replaceExactly(
     source,
     'import { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";',
-    'import { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";\nimport { rehypeOptimize } from "./src/utils/rehypeOptimize.mjs";',
+    'import remarkBreaks from "remark-breaks";\nimport { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";\nimport { rehypeOptimize } from "./src/utils/rehypeOptimize.mjs";',
     "rehypeTableWrapper import",
+    path,
+  );
+
+  // GitHub Issues render single newlines inside paragraphs as line breaks.
+  source = replaceExactly(
+    source,
+    "rehypePlugins: [",
+    "remarkPlugins: [remarkBreaks],\n      rehypePlugins: [",
+    "Markdown plugin configuration",
     path,
   );
 

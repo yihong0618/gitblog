@@ -137,6 +137,8 @@ jobs:
             --title "yihong0618's Blog" \
             --base-url "$BASE_URL" \
             --feed
+      - name: Add Markdown dependency for GitHub Issue line breaks
+        run: npm pkg set --prefix output dependencies.remark-breaks=4.0.0
       - name: Cache installed Astro dependencies
         id: cache-node-modules
         uses: actions/cache@v5
