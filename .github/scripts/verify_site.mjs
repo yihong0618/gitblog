@@ -47,17 +47,40 @@ assert((archivesHtml.match(/<style\b/g) ?? []).length <= 2, "Archives HTML has p
 const archivePosts = archivesHtml.match(/<li><time datetime="/g) ?? [];
 assert(archivePosts.length === metaData.length, "Every archived post should start with its publication date");
 
+// Astro emits absolute URLs in Pages builds and root-relative paths in local previews.
+const canonical = homeHtml.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+const site = new URL(process.env.BASE_URL ?? canonical ?? "http://localhost/");
+site.pathname = site.pathname.replace(/\/?$/, "/");
+
+function sitePath(href) {
+  const url = new URL(href, site);
+  if (url.origin !== site.origin || !url.pathname.startsWith(site.pathname)) return null;
+  return url.pathname.slice(site.pathname.length).replace(/\/$/, "");
+}
+
+function links(html) {
+  return Array.from(html.matchAll(/<a\b[^>]*?\shref="([^"]+)"[^>]*>/g), ([tag, href]) => ({
+    tag, path: sitePath(href),
+  }));
+}
+
 const tagsHtml = await readFile(join(dist, "tags/index.html"), "utf8");
-assert(/http-equiv="refresh"[^>]*url=[^"]*\/stats\/?"/i.test(tagsHtml), "Tags index must redirect to Stats");
-assert(!/href="\/tags\/?"/.test(homeHtml), "Home still links to the old Tags index");
+const redirect = tagsHtml.match(/http-equiv="refresh"[^>]*url=([^"]+)"/i)?.[1];
+assert(redirect && sitePath(redirect) === "stats", "Tags index must redirect to Stats");
+const homeLinks = links(homeHtml);
+assert(!homeLinks.some(link => link.path === "tags"), "Home still links to the old Tags index");
 
 // Stats must ship as HTML with only the standard layout scripts.
 const statsHtml = await readFile(join(dist, "stats/index.html"), "utf8");
-assert(/<a [^>]*href="\/stats\/?"[^>]*data-astro-prefetch="false"/.test(homeHtml), "Missing Stats link or prefetch opt-out");
+const statsLink = homeLinks.find(link => link.path === "stats");
+assert(statsLink, "Missing Stats link on home page");
+assert(/\sdata-astro-prefetch="false"/.test(statsLink.tag), "Stats link must opt out of prefetch");
 assert(Buffer.byteLength(statsHtml) < 30 * 1024, "Stats HTML exceeds 30 KB");
 const tagDirs = (await readdir(join(dist, "tags"), { withFileTypes: true })).filter(entry => entry.isDirectory());
 const statsMain = statsHtml.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";
-const tagLinks = new Set(Array.from(statsMain.matchAll(/href="\/tags\/([^"/]+)\/?"/g), m => decodeURIComponent(m[1])));
+const tagLinks = new Set(links(statsMain)
+  .filter(link => link.path?.startsWith("tags/"))
+  .map(link => decodeURIComponent(link.path.slice("tags/".length))));
 assert(tagDirs.every(dir => tagLinks.has(dir.name)), "Stats must link to every tag");
 assert((statsHtml.match(/<style\b/g) ?? []).length <= 2, "Stats has per-tag View Transition <style> bloat");
 const scripts = html => html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [];
