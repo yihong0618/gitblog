@@ -117,6 +117,25 @@ await Promise.all([
     join(rootDir, "src/custom/BodyEnd.astro"),
   ),
   copyFile(
+    new URL("stats.astro", astroAssetsDir),
+    join(rootDir, "src/pages/stats.astro"),
+  ),
+  copyFile(
+    new URL("archives.astro", astroAssetsDir),
+    join(rootDir, "src/pages/archives/index.astro"),
+  ),
+  // Preserve existing bookmarks while keeping /tags/<slug>/ in place.
+  writeFile(
+    join(rootDir, "src/pages/tags/index.astro"),
+    `---
+import { getRelativeLocaleUrl } from "astro:i18n";
+import config from "@/config";
+const locale = Astro.currentLocale ?? config.site.lang;
+return Astro.redirect(getRelativeLocaleUrl(locale, "stats/"), 301);
+---
+`,
+  ),
+  copyFile(
     new URL("shell.ts", astroAssetsDir),
     join(rootDir, "src/scripts/shell.ts"),
   ),
@@ -127,6 +146,10 @@ await Promise.all([
   copyFile(
     new URL("lightbox.ts", astroAssetsDir),
     join(rootDir, "src/scripts/lightbox.ts"),
+  ),
+  copyFile(
+    new URL("remarkStats.mjs", astroAssetsDir),
+    join(rootDir, "src/utils/remarkStats.mjs"),
   ),
   copyFile(
     new URL("rehypeOptimize.mjs", astroAssetsDir),
@@ -147,10 +170,18 @@ await Promise.all([
   rm(tocListPath, { force: true }),
 ]);
 
-// 2. Customize Header navigation (Top + About -> issue-282).
+// 2. Customize Header navigation (Top, Stats, and About -> issue-282).
 {
   const header = await readFile(headerPath, "utf8");
-  const defaultAboutNav = `        <li class="col-span-2">
+  const defaultNav = `        <li class="col-span-2">
+          <a
+            href={getRelativeLocaleUrl(locale, "tags")}
+            class:list={{ "active-nav": isActive("/tags") }}
+          >
+            {t.nav.tags}
+          </a>
+        </li>
+        <li class="col-span-2">
           <a
             href={getRelativeLocaleUrl(locale, "about")}
             class:list={{ "active-nav": isActive("/about") }}
@@ -169,6 +200,15 @@ await Promise.all([
         </li>
         <li class="col-span-2">
           <a
+            href={getRelativeLocaleUrl(locale, "stats")}
+            data-astro-prefetch="false"
+            class:list={{ "active-nav": isActive("/stats") }}
+          >
+            Stats
+          </a>
+        </li>
+        <li class="col-span-2">
+          <a
             href={getRelativeLocaleUrl(locale, "posts/issue-282")}
             class:list={{ "active-nav": isActive("/about") }}
           >
@@ -179,9 +219,9 @@ await Promise.all([
   const activeNavFunction = "const isActive = (path: string) => {";
   const withNav = replaceExactly(
     header,
-    defaultAboutNav,
+    defaultNav,
     tagNav,
-    "default About navigation item",
+    "default Tags and About navigation items",
     headerPath,
   );
   const customizedHeader = replaceExactly(
@@ -193,12 +233,27 @@ await Promise.all([
   if ((section === "tags" && slug === "about") || currentPath === "/posts/issue-282") {
     return path === "/about";
   }
+  if (section === "tags") return path === "/stats";
   if (path === "/tags/top") return false;
 `,
     "navigation active-state function",
     headerPath,
-  ).replace(/\n<script>[\s\S]*?<\/script>\s*$/, "\n");
+  )
+    // Keep the full navigation within the layout at the 640px breakpoint.
+    .replace("sm:gap-x-5", "sm:gap-x-2 md:gap-x-5")
+    .replace("sm:[&>li>a]:px-2", "sm:[&>li>a]:px-1 md:[&>li>a]:px-2")
+    .replace(/\n<script>[\s\S]*?<\/script>\s*$/, "\n");
   await writeFile(headerPath, customizedHeader);
+
+  const breadcrumbPath = join(rootDir, "src/components/Breadcrumb.astro");
+  const breadcrumb = await readFile(breadcrumbPath, "utf8");
+  await writeFile(breadcrumbPath, replaceExactly(
+    breadcrumb,
+    "getRelativeLocaleUrl(locale, breadcrumb)",
+    'getRelativeLocaleUrl(locale, breadcrumb === "tags" ? "stats/" : breadcrumb)',
+    "breadcrumb link",
+    breadcrumbPath,
+  ));
 }
 
 // 3. Customize astro-paper.config.ts (socials + toc: false).
@@ -287,7 +342,7 @@ async function optimizeAstroConfig(path) {
   source = replaceExactly(
     source,
     'import { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";',
-    'import remarkBreaks from "remark-breaks";\nimport { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";\nimport { rehypeOptimize } from "./src/utils/rehypeOptimize.mjs";',
+    'import remarkBreaks from "remark-breaks";\nimport { remarkStats } from "./src/utils/remarkStats.mjs";\nimport { rehypeTableWrapper } from "./src/utils/rehypeTableWrapper";\nimport { rehypeOptimize } from "./src/utils/rehypeOptimize.mjs";',
     "rehypeTableWrapper import",
     path,
   );
@@ -296,7 +351,7 @@ async function optimizeAstroConfig(path) {
   source = replaceExactly(
     source,
     "rehypePlugins: [",
-    "remarkPlugins: [remarkBreaks],\n      rehypePlugins: [",
+    "remarkPlugins: [remarkStats, remarkBreaks],\n      rehypePlugins: [",
     "Markdown plugin configuration",
     path,
   );
@@ -355,7 +410,7 @@ async function splitGlobalCss() {
   let stripped = replaceExactly(
     globalCss,
     '@import "tailwindcss";\n',
-    '@import "tailwindcss" source("../");\n@source not "../content";\n',
+    '@import "tailwindcss" source("../");\n@source not "../content";\n@source not "../pages/stats.astro";\n@source not "../pages/archives/index.astro";\n',
     "tailwindcss import",
     globalCssPath,
   );
@@ -484,7 +539,7 @@ async function optimizeLayouts() {
 
 // 8. Eliminate View Transition per-card/per-tag <style> bloat, compact HTML, & use shared SVG sprite.
 async function optimizeCardAndTagAndDatetime() {
-  // Card.astro: native CSS view-transition-name (eliminates 660KB of inline <style> on /archives/)
+  // Card.astro: native CSS view-transition-name without per-card style tags
   // + compact shared classes + content-visibility: auto + hide duplicate description
   let card = await readFile(cardPath, "utf8");
   card = replaceExactly(
@@ -559,7 +614,7 @@ async function optimizeCardAndTagAndDatetime() {
   );
   await writeFile(tagComponentPath, tag);
 
-  // Datetime.astro: compact .dt-row + shared SVG <use href="#ic-cal"/> (saves ~170KB & ~3000 DOM nodes on /archives/)
+  // Datetime.astro: compact .dt-row + shared SVG <use href="#ic-cal"/>
   let dt = await readFile(datetimeComponentPath, "utf8");
   dt = replaceExactly(
     dt,
@@ -1281,7 +1336,47 @@ async function optimizePackageJson(path) {
   await writeFile(path, JSON.stringify(pkg, null, 2) + "\n");
 }
 
-// 14. Preserve publish-date sorting on Home, Posts index, and Tags/Top.
+// 14. Keep the site title in the header and group the homepage links together.
+async function compactHomeIntro() {
+  const source = await readFile(homePagePath, "utf8");
+  const hero = source.match(/<section id="hero"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  if (!hero) throw new Error(`Missing home introduction in ${homePagePath}`);
+
+  const intro = String.raw`<section id="hero" class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h1 class="sr-only">{config.site.title}</h1>
+      <p class="text-sm opacity-80 sm:text-base">The best is yet to come.</p>
+      <div class="flex items-center gap-1">
+        {socials.length > 0 && <Socials />}
+        <LinkButton
+          href={import.meta.env.BASE_URL.replace(/\/?$/, "/") + "rss.xml"}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="p-2 hover:rotate-6 sm:p-1"
+          title="RSS Feed"
+        >
+          <IconRss class="size-6 opacity-90" />
+          <span class="sr-only">RSS Feed</span>
+        </LinkButton>
+      </div>
+    </section>`;
+  const home = replaceExactly(source, hero, intro, "home introduction", homePagePath);
+  await writeFile(homePagePath, home.replace('id="recent-posts" class="pt-12', 'id="recent-posts" class="pt-8'));
+}
+
+// 15. Omit introductory text on Posts and Top, and skip empty descriptions.
+async function customizePageDescriptions() {
+  const description = '<p class="mt-2 mb-6 italic">{pageDesc}</p>';
+  for (const [path, original, replacement] of [
+    [mainComponentPath, description, `{pageDesc && (${description})}`],
+    [postsIndexPath, " pageDesc={t.pages.postsDesc}", ""],
+    [tagPagePath, 'pageDesc={`${t.pages.tagDesc}', 'pageDesc={Astro.params.tag === "top" ? undefined : `${t.pages.tagDesc}'],
+  ]) {
+    const source = await readFile(path, "utf8");
+    await writeFile(path, replaceExactly(source, original, replacement, "page description", path));
+  }
+}
+
+// 16. Preserve publish-date sorting on Home, Posts index, and Tags/Top.
 const newestPublishedFirst =
   "(a, b) => b.data.pubDatetime.getTime() - a.data.pubDatetime.getTime()";
 
@@ -1317,6 +1412,8 @@ ${paginate}`,
 await optimizeAstroConfig(astroConfigPath);
 await splitGlobalCss();
 await stripRedundantComponentScripts();
+await compactHomeIntro();
+await customizePageDescriptions();
 await Promise.all([
   optimizeLayouts(),
   optimizeCardAndTagAndDatetime(),

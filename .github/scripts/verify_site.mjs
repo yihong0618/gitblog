@@ -44,9 +44,31 @@ const archivesHtml = await readFile(join(dist, "archives/index.html"), "utf8");
 assert(archivesHtml.length < 200 * 1024, `Archives HTML too large: ${(archivesHtml.length / 1024).toFixed(1)} KB`);
 assert((archivesHtml.match(/<style\b/g) ?? []).length <= 2, "Archives HTML has per-card View Transition <style> bloat");
 
+const archivePosts = archivesHtml.match(/<li><time datetime="/g) ?? [];
+assert(archivePosts.length === metaData.length, "Every archived post should start with its publication date");
+
 const tagsHtml = await readFile(join(dist, "tags/index.html"), "utf8");
-assert(tagsHtml.length < 30 * 1024, `Tags HTML too large: ${(tagsHtml.length / 1024).toFixed(1)} KB`);
-assert((tagsHtml.match(/<style\b/g) ?? []).length <= 2, "Tags HTML has per-tag View Transition <style> bloat");
+assert(/http-equiv="refresh"[^>]*url=[^"]*\/stats\/?"/i.test(tagsHtml), "Tags index must redirect to Stats");
+assert(!/href="\/tags\/?"/.test(homeHtml), "Home still links to the old Tags index");
+
+// Stats must ship as HTML with only the standard layout scripts.
+const statsHtml = await readFile(join(dist, "stats/index.html"), "utf8");
+assert(/<a [^>]*href="\/stats\/?"[^>]*data-astro-prefetch="false"/.test(homeHtml), "Missing Stats link or prefetch opt-out");
+assert(Buffer.byteLength(statsHtml) < 30 * 1024, "Stats HTML exceeds 30 KB");
+const tagDirs = (await readdir(join(dist, "tags"), { withFileTypes: true })).filter(entry => entry.isDirectory());
+const statsMain = statsHtml.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";
+const tagLinks = new Set(Array.from(statsMain.matchAll(/href="\/tags\/([^"/]+)\/?"/g), m => decodeURIComponent(m[1])));
+assert(tagDirs.every(dir => tagLinks.has(dir.name)), "Stats must link to every tag");
+assert((statsHtml.match(/<style\b/g) ?? []).length <= 2, "Stats has per-tag View Transition <style> bloat");
+const scripts = html => html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [];
+const sharedScripts = new Set(scripts(homeHtml));
+assert(scripts(statsHtml).every(script => sharedScripts.has(script)), "Stats added client-side scripts");
+const totals = Object.fromEntries(
+  Array.from(statsMain.matchAll(/<dt>([^<]+)<\/dt>\s*<dd>([\d,]+)<\/dd>/g), m => [m[1], Number(m[2].replaceAll(",", ""))]),
+);
+assert(totals.Posts === metaData.length, "Stats post count differs from search index");
+assert(totals.Words > 0, "Invalid word count on Stats");
+assert(totals["Posting days"] > 0 && totals["Posting days"] <= totals.Posts, "Invalid posting days on Stats");
 
 const searchHtml = await readFile(join(dist, "search/index.html"), "utf8");
 assert(searchHtml.includes(`href="/search/${metaFile}"`), "Search page missing meta index preload");

@@ -1,0 +1,301 @@
+---
+import { getCollection } from "astro:content";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import timezone from "dayjs/plugin/timezone";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Breadcrumb from "@/components/Breadcrumb.astro";
+import Main from "@/components/Main.astro";
+import Footer from "@/components/Footer.astro";
+import { getPostUrl } from "@/utils/getPostPaths";
+import { postFilter } from "@/utils/postFilter";
+import { resolveTimezone } from "@/utils/resolveTimezone";
+import { slugifyStr } from "@/utils/slugify";
+import config from "@/config";
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+const locale = Astro.currentLocale ?? config.site.lang;
+const posts = (await getCollection("posts")).filter(postFilter);
+const years = new Map<number, number[]>();
+const tags = new Map<string, { label: string; count: number }>();
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
+  label => ({ label, count: 0 })
+);
+
+type ArticleStats = { words: number; comments: number; reactions: number };
+const articles = posts.map(({ id, filePath, data, rendered }) => {
+  // Use the same publication calendar as Archives, even for edited posts.
+  const date = dayjs(data.pubDatetime).tz(
+    resolveTimezone(data.timezone ?? config.site.timezone)
+  );
+  const months = years.get(date.year()) ?? Array<number>(12).fill(0);
+  months[date.month()]++;
+  years.set(date.year(), months);
+  weekdays[(date.day() + 6) % 7].count++;
+
+  const seen = new Set<string>();
+  for (const label of data.tags) {
+    const slug = slugifyStr(label);
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    const tag = tags.get(slug) ?? { label, count: 0 };
+    tag.count++;
+    tags.set(slug, tag);
+  }
+
+  const frontmatter = rendered?.metadata?.frontmatter as { stats?: ArticleStats } | undefined;
+  if (!frontmatter?.stats) throw new Error(`Missing Markdown statistics for ${id}`);
+  return {
+    title: data.title,
+    href: getPostUrl(id, filePath, locale),
+    date: date.format("YYYY-MM-DD"),
+    ...frontmatter.stats,
+  };
+});
+
+const calendar = [...years].sort(([a], [b]) => b - a);
+function heat(count: number) {
+  if (count >= 8) return "peak";
+  if (count >= 4) return "high";
+  if (count >= 2) return "mid";
+  if (count === 1) return "low";
+}
+
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const sortedTags = [...tags].sort(
+  ([, a], [, b]) => b.count - a.count || a.label.localeCompare(b.label, locale)
+);
+const maxWeekday = Math.max(1, ...weekdays.map(day => day.count));
+const totals = {
+  Posts: posts.length,
+  Tags: tags.size,
+  Comments: articles.reduce((n, post) => n + post.comments, 0),
+  Reactions: articles.reduce((n, post) => n + post.reactions, 0),
+  Words: articles.reduce((n, post) => n + post.words, 0),
+  "Posting days": new Set(articles.map(post => post.date)).size,
+};
+const headings = { reactions: "Most reactions", comments: "Most comments", words: "Longest posts" };
+const rankings = (["reactions", "comments", "words"] as const).map(metric => ({
+  metric,
+  rows: articles
+    .filter(post => post[metric] > 0)
+    .sort((a, b) => b[metric] - a[metric] || b.date.localeCompare(a.date))
+    .slice(0, 5),
+}));
+---
+
+<Layout title={`Stats | ${config.site.title}`}>
+  <Header />
+  <Breadcrumb />
+  <Main pageTitle="Stats" class="stats">
+    <section>
+      <h2 id="monthly">memory days</h2>
+      <table aria-labelledby="monthly">
+        <thead>
+          <tr>
+            <th scope="col">Year</th>
+            {monthNames.map((name, i) => (
+              <th scope="col" abbr={name}><span>{name}</span><b>{i + 1}</b></th>
+            ))}
+            <th scope="col">All</th>
+          </tr>
+        </thead>
+        <tbody>
+          {calendar.map(([year, months]) => (
+            <tr>
+              <th scope="row">{year}</th>
+              {months.map(n => <td class={heat(n)}>{n}</td>)}
+              <td>{months.reduce((a, b) => a + b, 0)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <dl>
+      {Object.entries(totals).map(([label, count]) => (
+        <div>
+          <dt>{label}</dt>
+          <dd>{count.toLocaleString(locale)}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <section>
+      <h2 id="tags">Tags</h2>
+      <ul class="tag-list">
+        {sortedTags.map(([slug, { label, count }]) => (
+          <li>
+            <a href={getRelativeLocaleUrl(locale, `tags/${slug}/`)}
+               style={{ viewTransitionName: slug }}>
+              #{label} <sup>{count}</sup>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section>
+      <h2>Posts by weekday</h2>
+      <ul class="weekdays">
+        {weekdays.map(({ label, count }) => (
+          <li>
+            <span>{label}</span>
+            <i aria-hidden="true" style={`height:${Math.round(100 * count / maxWeekday)}%`}></i>
+            <span>{count}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    {rankings.map(({ metric, rows }) => rows.length > 0 && (
+      <section>
+        <h2>{headings[metric]}</h2>
+        <ol>
+          {rows.map(post => (
+            <li>
+              <a href={post.href}>{post.title}</a>
+              <span>{post[metric].toLocaleString(locale)}{metric === "words" && " words"}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))}
+  </Main>
+  <Footer />
+</Layout>
+
+<style is:global>
+  .stats {
+    font-variant-numeric: tabular-nums;
+  }
+  .stats a {
+    color: var(--accent);
+    overflow-wrap: anywhere;
+    text-underline-offset: 4px;
+  }
+  .stats a:hover {
+    text-decoration: underline dashed;
+  }
+  .stats dl {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    padding-block: 1rem;
+    border-block: 1px solid var(--border);
+  }
+  .stats dt, .stats thead {
+    color: var(--muted-foreground);
+    font-size: .875rem;
+  }
+  .stats dd {
+    font-size: 1.75rem;
+    font-weight: 600;
+  }
+  .stats dl, .stats section {
+    margin-block-start: 2rem;
+  }
+  .stats section:first-of-type {
+    margin-block-start: 1rem;
+  }
+  .stats h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin-bottom: .75rem;
+  }
+  .stats table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: .2rem;
+    text-align: center;
+    font-size: .875rem;
+  }
+  .stats th {
+    font-weight: 500;
+  }
+  .stats th b {
+    display: none;
+  }
+  .stats td {
+    padding-block: .25rem;
+    border-radius: .2rem;
+  }
+  .stats td:not(:last-child) {
+    background: color-mix(in srgb, var(--accent) var(--heat, 0%), var(--background));
+  }
+  .stats td.low { --heat: 12%; }
+  .stats td.mid { --heat: 24%; }
+  .stats td.high { --heat: 38%; }
+  .stats td.peak {
+    --heat: 100%;
+    color: var(--background);
+  }
+  .stats .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .875rem 1.25rem;
+  }
+  .stats .tag-list a {
+    display: block;
+    color: inherit;
+    border-bottom: 1px dashed currentColor;
+  }
+  .stats .tag-list a:hover {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .stats sup {
+    color: var(--muted-foreground);
+  }
+  .stats .weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    font-size: .875rem;
+    text-align: center;
+  }
+  .stats .weekdays li {
+    display: grid;
+    grid-template-rows: auto 4rem auto;
+    gap: .375rem;
+  }
+  .stats .weekdays li > span:first-child {
+    grid-row: 3;
+    color: var(--muted-foreground);
+  }
+  .stats .weekdays i {
+    grid-row: 2;
+    align-self: end;
+    width: min(55%, 2.5rem);
+    margin-inline: auto;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+  }
+  .stats ol span {
+    white-space: nowrap;
+  }
+  .stats ol li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: .625rem;
+    border-top: 1px dashed var(--border);
+  }
+  @media (max-width: 40rem) {
+    .stats dl { grid-template-columns: repeat(2, 1fr); }
+    .stats dd { font-size: clamp(1.25rem, 6vw, 1.75rem); }
+    .stats .tag-list { font-size: .875rem; gap: .75rem 1rem; }
+    .stats table, .stats thead {
+      font-size: clamp(.625rem, 3vw, .875rem);
+      border-spacing: 2px;
+    }
+    .stats th:first-child { width: 3em; }
+    .stats th:last-child { width: 2.25em; }
+    .stats th span { display: none; }
+    .stats th b { display: inline; font-weight: 500; }
+  }
+</style>

@@ -1,0 +1,198 @@
+---
+import { getCollection } from "astro:content";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import timezone from "dayjs/plugin/timezone";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Breadcrumb from "@/components/Breadcrumb.astro";
+import Main from "@/components/Main.astro";
+import Footer from "@/components/Footer.astro";
+import { useTranslations } from "@/i18n";
+import { getPostUrl } from "@/utils/getPostPaths";
+import { postFilter } from "@/utils/postFilter";
+import { resolveTimezone } from "@/utils/resolveTimezone";
+import { toTransitionName } from "@/utils/toTransitionName";
+import config from "@/config";
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+const locale = Astro.currentLocale ?? config.site.lang;
+if (!config.features.showArchives) {
+  return Astro.rewrite(getRelativeLocaleUrl(locale, "404"));
+}
+const title = useTranslations(locale).pages.archivesTitle;
+
+// Group by the publication date in the same timezone as the article byline.
+const posts = (await getCollection("posts"))
+  .filter(postFilter)
+  .sort((a, b) => b.data.pubDatetime.getTime() - a.data.pubDatetime.getTime())
+  .map(({ id, filePath, data }) => {
+    const zone = resolveTimezone(data.timezone ?? config.site.timezone);
+    const published = dayjs(data.pubDatetime).tz(zone);
+    const updated = data.modDatetime && data.modDatetime > data.pubDatetime
+      ? dayjs(data.modDatetime).tz(zone)
+      : null;
+    const sameDay = updated?.isSame(published, "day");
+    return {
+      title: data.title,
+      href: getPostUrl(id, filePath, locale),
+      transition: toTransitionName(id),
+      published,
+      dateLabel: `${sameDay ? "Published and updated" : "Published"} ${published.format("D MMM YYYY")}`,
+      updated: sameDay ? null : updated,
+    };
+  });
+
+const years = Map.groupBy(posts, post => post.published.year());
+---
+
+<Layout title={`${title} | ${config.site.title}`}>
+  <Header />
+  <Breadcrumb />
+  <Main pageTitle={title} class="archive">
+    <nav id="years" aria-label="Jump to year">
+      {[...years.keys()].map(year => <a href={`#year-${year}`}>{year}</a>)}
+    </nav>
+
+    {[...years].map(([year, entries]) => (
+      <section id={`year-${year}`}>
+        <h2>{year} <small>{entries.length} {entries.length === 1 ? "post" : "posts"}</small></h2>
+        {[...Map.groupBy(entries, post => post.published.format("MMMM"))].map(([month, rows]) => (
+          <div class="archive-month">
+            <h3>{month} <sup>{rows.length}</sup></h3>
+            <ul>
+              {rows.map(({ published, updated, title, href, transition, dateLabel }) => (
+                <li>
+                  <time datetime={published.toISOString()} title={dateLabel} aria-label={dateLabel}>
+                    {published.format("DD")}
+                  </time>
+                  <a class="card-link" href={href} style={{ viewTransitionName: transition }}>{title}</a>
+                  {updated && (
+                    <time datetime={updated.toISOString()}>
+                      Updated {updated.format(updated.year() === year ? "D MMM" : "D MMM YYYY")}
+                    </time>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    ))}
+  </Main>
+  <Footer />
+</Layout>
+
+<style is:global>
+  .archive {
+    font-variant-numeric: tabular-nums;
+  }
+  .archive nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.5rem;
+    margin-block: .875rem 2rem;
+  }
+  .archive nav a {
+    color: var(--accent);
+    text-decoration: underline dashed;
+    text-underline-offset: 4px;
+  }
+  .archive nav a:hover {
+    text-decoration-style: solid;
+  }
+  .archive section {
+    margin-bottom: 2.5rem;
+  }
+  .archive h2 {
+    display: flex;
+    align-items: baseline;
+    gap: .875rem;
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: .875rem;
+  }
+  .archive h2::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--border);
+    align-self: center;
+  }
+  .archive small, .archive sup, .archive time {
+    color: var(--muted-foreground);
+    font-weight: 400;
+    font-size: .875rem;
+  }
+  .archive-month {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+  }
+  .archive-month + .archive-month {
+    margin-top: 1rem;
+  }
+  .archive h3 {
+    font-weight: 600;
+    line-height: 1.75rem;
+    padding-top: .5rem;
+  }
+  .archive sup, .archive time:last-child {
+    font-size: .8125rem;
+  }
+  .archive li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    align-items: baseline;
+    padding-block: .5rem;
+  }
+  .archive li::before, .archive li::after {
+    content: "";
+    position: absolute;
+    left: 2.5rem;
+    transform: translateX(-50%);
+  }
+  .archive li::before {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--muted);
+  }
+  .archive li:first-child::before { top: 1.375rem; }
+  .archive li:last-child::before { bottom: calc(100% - 1.375rem); }
+  .archive li::after {
+    top: 1.1875rem;
+    width: .375rem;
+    height: .375rem;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--background);
+  }
+  .archive li a {
+    margin-inline: 2rem 1rem;
+    justify-self: start;
+    overflow-wrap: anywhere;
+  }
+  .archive time:first-child {
+    text-align: right;
+  }
+  @media (max-width: 40rem) {
+    .archive nav {
+      max-width: 30rem;
+      justify-content: space-between;
+      column-gap: .25rem;
+      margin-bottom: 1.5rem;
+      font-size: clamp(.8125rem, 3.75vw, 1rem);
+    }
+    .archive nav a { padding-block: .25rem; }
+    .archive-month { grid-template-columns: minmax(0, 1fr); }
+    .archive li { grid-template-columns: 1.5rem minmax(0, 1fr); }
+    .archive li a { margin-inline-end: 0; }
+    .archive time:last-child {
+      grid-column: 2;
+      margin-inline-start: 2rem;
+    }
+  }
+</style>
