@@ -1,9 +1,7 @@
 // Build-time rehype plugin: eliminates runtime DOM mutations for heading links
-// and optimizes external article images for fast LCP + lazy below-the-fold loading.
+// and adds keyboard support for the image lightbox.
 export function rehypeOptimize() {
   return tree => {
-    let imageIndex = 0;
-
     function walk(node, insideAnchor) {
       if (!node || typeof node !== "object") return;
       const isElement = node.type === "element";
@@ -54,25 +52,13 @@ export function rehypeOptimize() {
         }
       }
 
-      // 2. Optimize article <img> elements at build time.
-      if (isElement && tag === "img") {
-        if (!props.decoding) props.decoding = "async";
-        if (imageIndex === 0) {
-          if (!props.fetchpriority && !props.fetchPriority) {
-            props.fetchpriority = "high";
-          }
-        } else if (!props.loading) {
-          props.loading = "lazy";
-        }
-        imageIndex += 1;
-
-        if (!insideAnchor) {
-          props.role = "button";
-          props.tabIndex = 0;
-          props["aria-haspopup"] = "dialog";
-          const alt = typeof props.alt === "string" ? props.alt.trim() : "";
-          props["aria-label"] = alt ? `Zoom image: ${alt}` : "Zoom image";
-        }
+      // 2. Linked images already have their own keyboard action.
+      if (isElement && tag === "img" && !insideAnchor) {
+        props.role = "button";
+        props.tabIndex = 0;
+        props["aria-haspopup"] = "dialog";
+        const alt = typeof props.alt === "string" ? props.alt.trim() : "";
+        props["aria-label"] = alt ? `Zoom image: ${alt}` : "Zoom image";
       }
 
       if (Array.isArray(node.children)) {

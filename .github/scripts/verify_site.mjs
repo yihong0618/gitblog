@@ -97,12 +97,20 @@ const searchHtml = await readFile(join(dist, "search/index.html"), "utf8");
 assert(searchHtml.includes(`href="/search/${metaFile}"`), "Search page missing meta index preload");
 assert(searchHtml.includes('id="search-input"'), "Search page missing SSR search input");
 
-// 4. Post page invariants (check sample post + image post)
+// 4. Post page invariants and local image variants
 const postDirs = (await readdir(join(dist, "posts"), { withFileTypes: true }))
   .filter(e => e.isDirectory() && e.name.startsWith("issue-"))
   .map(e => e.name);
 assert(postDirs.length === metaData.length, `Post count (${postDirs.length}) !== search index count (${metaData.length})`);
 
+// Archives run newest to oldest, so Previous Post points one row down.
+const published = links(archivesHtml)
+  .filter(link => link.tag.includes('class="card-link"'))
+  .map(link => link.path);
+const positions = new Map(published.map((path, index) => [path, index]));
+assert(published.length === postDirs.length && positions.size === published.length, "Archives must link to every post once");
+
+const imageFiles = new Set(await readdir(join(dist, "post-images")));
 let checkedImagePost = false;
 let checkedHeadingPost = false;
 for (const dir of postDirs) {
@@ -110,11 +118,32 @@ for (const dir of postDirs) {
   assert((html.match(/property="og:type"/g) ?? []).length === 1, `Duplicate og:type in /posts/${dir}/`);
   assert(!html.includes("data-astro-rerun"), `Unbundled inline rerun script still present in /posts/${dir}/`);
   assert(html.includes('class="progress-bar"'), `Missing reading progress bar in /posts/${dir}/`);
-  if (!checkedImagePost && /<article[^>]*id="article"[\s\S]*?<img\b/.test(html)) {
-    const article = html.match(/<article[^>]*id="article"[^>]*>([\s\S]*?)<\/article>/)?.[1] ?? "";
-    assert(article.includes('decoding="async"'), `Article images missing decoding="async" in /posts/${dir}/`);
-    assert(article.includes('fetchpriority="high"'), `First article image missing fetchpriority="high" in /posts/${dir}/`);
-    checkedImagePost = true;
+  const position = positions.get(`posts/${dir}`);
+  assert(position !== undefined, `Missing /posts/${dir}/ in archives`);
+  const afterArticle = html.slice(html.lastIndexOf("</article>"), html.indexOf("</main>"));
+  const adjacent = new Map();
+  for (const [, href, content] of afterArticle.matchAll(/<a\b[^>]*\shref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const label = content.match(/<span>(Previous|Next) Post<\/span>/)?.[1];
+    if (label) adjacent.set(label, sitePath(href));
+  }
+  assert(adjacent.get("Previous") === published[position + 1], `Wrong previous post for ${dir}`);
+  assert(adjacent.get("Next") === published[position - 1], `Wrong next post for ${dir}`);
+
+  const article = html.match(/<article[^>]*id="article"[^>]*>([\s\S]*?)<\/article>/)?.[1] ?? "";
+  const images = article.match(/<img\b(?:[^">]|"[^"]*")*>/g) ?? [];
+  for (const [i, image] of images.entries()) {
+    const where = `image ${i + 1} in /posts/${dir}/`;
+    assert(image.includes('decoding="'), `Missing decoding on ${where}`);
+    assert(image.includes(i === 0 ? 'fetchpriority="' : 'loading="'), `Missing loading hint on ${where}`);
+    if (image.includes('data-zoom-src="')) {
+      assert(image.includes(' srcset="') && image.includes(' sizes="'), `Missing responsive sources on ${where}`);
+    }
+    for (const [, file] of image.matchAll(/\/post-images\/([0-9a-f]{20}\.webp)/g)) {
+      assert(imageFiles.has(file), `Missing ${file} for ${where}`);
+    }
+    if (i === 0 && image.includes('decoding="async"') && image.includes('fetchpriority="high"')) {
+      checkedImagePost = true;
+    }
   }
   if (!checkedHeadingPost && html.includes('class="heading-link')) {
     checkedHeadingPost = true;

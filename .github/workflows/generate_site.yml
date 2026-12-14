@@ -137,8 +137,8 @@ jobs:
             --title "yihong0618's Blog" \
             --base-url "$BASE_URL" \
             --feed
-      - name: Add Markdown dependency for GitHub Issue line breaks
-        run: npm pkg set --prefix output dependencies.remark-breaks=4.0.0
+      - name: Add dependencies for Issue line breaks and image optimization
+        run: npm pkg set --prefix output dependencies.remark-breaks=4.0.0 dependencies.parse5=8.1.1
       - name: Cache installed Astro dependencies
         id: cache-node-modules
         uses: actions/cache@v5
@@ -163,6 +163,22 @@ jobs:
         run: npm run build --prefix output
       - name: Pack search index & optimize HTML
         run: node .github/scripts/pack_search.mjs
+      - name: Restore optimized post images
+        id: post-images
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/post-images
+          key: post-images-${{ hashFiles('.github/scripts/optimize_images.mjs') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: post-images-${{ hashFiles('.github/scripts/optimize_images.mjs') }}-
+      - name: Optimize post images
+        id: optimize-images
+        run: node .github/scripts/optimize_images.mjs
+      - name: Save updated post images
+        if: steps.optimize-images.outputs.added != '0'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/post-images
+          key: ${{ steps.post-images.outputs.cache-primary-key }}
       - name: Verify optimized site
         run: node .github/scripts/verify_site.mjs output/dist
       - name: Verify RSS

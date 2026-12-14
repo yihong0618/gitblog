@@ -1376,7 +1376,7 @@ async function customizePageDescriptions() {
   }
 }
 
-// 16. Preserve publish-date sorting on Home, Posts index, and Tags/Top.
+// 16. Keep article navigation in the same publication order as Home, Posts, and Top.
 const newestPublishedFirst =
   "(a, b) => b.data.pubDatetime.getTime() - a.data.pubDatetime.getTime()";
 
@@ -1414,15 +1414,17 @@ await splitGlobalCss();
 await stripRedundantComponentScripts();
 await compactHomeIntro();
 await customizePageDescriptions();
+// Finish rewriting the post template before changing its adjacent-post order.
+await optimizePostPage();
 await Promise.all([
   optimizeLayouts(),
   optimizeCardAndTagAndDatetime(),
-  optimizePostPage(),
   optimizeOgEndpoint(postOgPath, false),
   optimizeOgEndpoint(siteOgPath, true),
   customizeSearch(searchPagePath),
   optimizePackageJson(packageJsonPath),
   sortPostsByPublishDate(homePagePath),
   sortPostsByPublishDate(postsIndexPath),
+  sortPostsByPublishDate(postPagePath),
   sortTopPostsByPublishDate(tagPagePath),
 ]);

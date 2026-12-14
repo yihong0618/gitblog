@@ -40,6 +40,17 @@ export function openLightbox(
   const image = document.createElement("img");
   image.src = src;
   image.alt = "";
+
+  // Show the already loaded preview while the full-size local image decodes.
+  const fullSrc = trigger?.dataset.zoomSrc;
+  if (fullSrc && new URL(fullSrc, document.baseURI).href !== image.src) {
+    const full = new Image();
+    full.src = fullSrc;
+    full.decode().then(() => {
+      if (image.isConnected) image.src = full.src;
+    }).catch(() => {}); // Keep the preview if the larger image is unavailable.
+  }
+
   image.className =
     "max-h-[90dvh] max-w-[90dvw] cursor-default object-contain transition-transform duration-100 ease-out motion-reduce:transition-none data-[zoom=drag]:cursor-grabbing data-[zoom=drag]:transition-none data-[zoom=in]:cursor-grab";
 
