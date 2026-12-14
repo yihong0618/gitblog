@@ -59,10 +59,10 @@
     color: var(--color-muted-foreground);
   }
   @media (min-width: 40rem) {
-    #recent-posts ul {
+    ul:has(> .post-card) {
       margin-block: 0.75rem;
     }
-    #recent-posts .post-card {
+    .post-card {
       display: grid;
       grid-template-columns: minmax(0, 1fr) max-content;
       align-items: center;
@@ -71,18 +71,18 @@
       padding-block: 0.875rem;
       contain-intrinsic-size: auto 1.75rem;
     }
-    #recent-posts .post-card + .post-card {
+    .post-card + .post-card {
       border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
     }
-    #recent-posts .card-link {
+    .post-card .card-link {
       justify-self: start;
       overflow-wrap: anywhere;
     }
-    #recent-posts time {
+    .post-card time {
       min-width: 12ch;
       text-align: end;
     }
-    #recent-posts .post-card p {
+    .post-card p {
       grid-column: 1 / -1;
     }
   }
