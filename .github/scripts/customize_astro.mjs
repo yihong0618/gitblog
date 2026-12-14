@@ -429,10 +429,7 @@ async function splitGlobalCss() {
     globalCssPath,
   );
   await writeFile(globalCssPath, stripped);
-  await writeFile(
-    articleCssPath,
-    '@reference "./global.css";\n@import "./typography.css";\n',
-  );
+  await copyFile(new URL("article.css", astroAssetsDir), articleCssPath);
 
   const postLayout = await readFile(postLayoutPath, "utf8");
   const updatedPostLayout = replaceExactly(

@@ -146,7 +146,8 @@ jobs:
           path: |
             output/node_modules
             output/package-lock.json
-          key: astro-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('output/package.json', 'output/package-lock.json', 'output/.npmrc') }}
+          # node_modules/.astro also caches the rendered comment markup.
+          key: astro-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('output/package.json', 'output/package-lock.json', 'output/.npmrc', '.github/astro/remarkStats.mjs') }}
       - name: Cache npm downloads
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
         uses: actions/cache@v5

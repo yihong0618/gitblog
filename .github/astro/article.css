@@ -1,0 +1,69 @@
+@reference "./global.css";
+@import "./typography.css";
+
+#article > #reactions,
+#article > #reactions + p {
+  display: inline-block;
+  margin-block: 1.25rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+#article > #reactions {
+  margin-inline-end: 0.5rem;
+}
+
+#article > #reactions .heading-link,
+.post-comment > header .heading-link {
+  display: none;
+}
+
+.post-comment {
+  padding-block: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.post-comment > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+}
+
+.post-comment > header h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.post-comment > header time {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.post-comment > :not(header) {
+  margin-block: 0.5rem 0;
+}
+
+.post-comment > header + * {
+  margin-top: 0.25rem;
+}
+
+.post-comment > blockquote {
+  padding-inline-start: 0.875rem;
+  border-inline-start-width: 2px;
+  font-weight: normal;
+  font-style: normal;
+}
+
+.post-comment > blockquote > p {
+  margin-block: 0.25rem;
+}
+
+.post-comment + .not-prose {
+  margin-top: 0.5rem;
+}

@@ -101,7 +101,7 @@ for (const entry of await readdir(postsDir, { withFileTypes: true })) {
 
   // Extract only real article section headings (before Reactions / comments).
   const beforeCommentsHtml = articleHtml.split(
-    /<h2[^>]*id="reactions"|<h3[^>]*>[^<]*<\/h3>\s*<p><a[^>]*>View comment<\/a>/i,
+    /<h2[^>]*id="reactions"|<div class="post-comment">/i,
   )[0];
   const headings = [];
   for (const hm of beforeCommentsHtml.matchAll(
@@ -116,14 +116,12 @@ for (const entry of await readdir(postsDir, { withFileTypes: true })) {
     }
   }
 
-  // Clean body text: drop heading "#" links, "View comment" boilerplate, and raw long URLs.
+  // Keep comment text searchable without indexing generated dates.
   const body = stripTags(
-    articleHtml.replace(
-      /<a[^>]*class="[^"]*heading-link[^"]*"[\s\S]*?<\/a>/gi,
-      "",
-    ),
+    articleHtml
+      .replace(/<time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time>(?=<\/header>)/gi, "")
+      .replace(/<a[^>]*class="[^"]*heading-link[^"]*"[\s\S]*?<\/a>/gi, ""),
   )
-    .replace(/View comment\s*·\s*\d{4}-\d{2}-\d{2}/g, "")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\s+/g, " ")
     .trim();
