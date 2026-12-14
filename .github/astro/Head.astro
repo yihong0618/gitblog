@@ -58,6 +58,34 @@
     column-gap: 0.5rem;
     color: var(--color-muted-foreground);
   }
+  @media (min-width: 40rem) {
+    #recent-posts ul {
+      margin-block: 0.75rem;
+    }
+    #recent-posts .post-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content;
+      align-items: center;
+      column-gap: 1.5rem;
+      margin-block: 0;
+      padding-block: 0.875rem;
+      contain-intrinsic-size: auto 1.75rem;
+    }
+    #recent-posts .post-card + .post-card {
+      border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    }
+    #recent-posts .card-link {
+      justify-self: start;
+      overflow-wrap: anywhere;
+    }
+    #recent-posts time {
+      min-width: 12ch;
+      text-align: end;
+    }
+    #recent-posts .post-card p {
+      grid-column: 1 / -1;
+    }
+  }
   .ic-svg {
     fill: none;
     stroke: currentColor;
