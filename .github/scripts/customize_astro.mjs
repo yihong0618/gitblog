@@ -566,6 +566,13 @@ async function optimizeCardAndTagAndDatetime() {
   );
   card = replaceExactly(
     card,
+    "<Datetime {...props} />",
+    "<Datetime pubDatetime={props.pubDatetime} timezone={props.timezone} />",
+    "card creation date",
+    cardPath,
+  );
+  card = replaceExactly(
+    card,
     "<p>{description}</p>",
     "{description.trim() !== title.trim() && <p>{description}</p>}",
     "post card description",
@@ -667,6 +674,14 @@ async function stripRedundantComponentScripts() {
 //     - Replace BackToTopButton with zero-layout-thrash minimal implementation
 async function optimizePostPage() {
   let post = await readFile(postPagePath, "utf8");
+  // Keep modDatetime in article metadata, but show only the issue creation date.
+  post = replaceExactly(
+    post,
+    "<Datetime {pubDatetime} {modDatetime} {timezone}",
+    "<Datetime {pubDatetime} {timezone}",
+    "post creation date",
+    postPagePath,
+  );
   post = replaceExactly(
     post,
     '  ogImageUrl = `${postUrl}/index.png`;',

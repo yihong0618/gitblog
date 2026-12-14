@@ -32,17 +32,12 @@ const posts = (await getCollection("posts"))
   .map(({ id, filePath, data }) => {
     const zone = resolveTimezone(data.timezone ?? config.site.timezone);
     const published = dayjs(data.pubDatetime).tz(zone);
-    const updated = data.modDatetime && data.modDatetime > data.pubDatetime
-      ? dayjs(data.modDatetime).tz(zone)
-      : null;
-    const sameDay = updated?.isSame(published, "day");
     return {
       title: data.title,
       href: getPostUrl(id, filePath, locale),
       transition: toTransitionName(id),
       published,
-      dateLabel: `${sameDay ? "Published and updated" : "Published"} ${published.format("D MMM YYYY")}`,
-      updated: sameDay ? null : updated,
+      dateLabel: `Published ${published.format("D MMM YYYY")}`,
     };
   });
 
@@ -64,17 +59,12 @@ const years = Map.groupBy(posts, post => post.published.year());
           <div class="archive-month">
             <h3>{month} <sup>{rows.length}</sup></h3>
             <ul>
-              {rows.map(({ published, updated, title, href, transition, dateLabel }) => (
+              {rows.map(({ published, title, href, transition, dateLabel }) => (
                 <li>
                   <time datetime={published.toISOString()} title={dateLabel} aria-label={dateLabel}>
                     {published.format("DD")}
                   </time>
                   <a class="card-link" href={href} style={{ viewTransitionName: transition }}>{title}</a>
-                  {updated && (
-                    <time datetime={updated.toISOString()}>
-                      Updated {updated.format(updated.year() === year ? "D MMM" : "D MMM YYYY")}
-                    </time>
-                  )}
                 </li>
               ))}
             </ul>
@@ -138,13 +128,13 @@ const years = Map.groupBy(posts, post => post.published.year());
     line-height: 1.75rem;
     padding-top: .5rem;
   }
-  .archive sup, .archive time:last-child {
+  .archive sup {
     font-size: .8125rem;
   }
   .archive li {
     position: relative;
     display: grid;
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
     align-items: baseline;
     padding-block: .5rem;
   }
@@ -171,11 +161,11 @@ const years = Map.groupBy(posts, post => post.published.year());
     box-shadow: 0 0 0 3px var(--background);
   }
   .archive li a {
-    margin-inline: 2rem 1rem;
+    margin-inline-start: 2rem;
     justify-self: start;
     overflow-wrap: anywhere;
   }
-  .archive time:first-child {
+  .archive time {
     text-align: right;
   }
   @media (max-width: 40rem) {
@@ -188,11 +178,5 @@ const years = Map.groupBy(posts, post => post.published.year());
     }
     .archive nav a { padding-block: .25rem; }
     .archive-month { grid-template-columns: minmax(0, 1fr); }
-    .archive li { grid-template-columns: 1.5rem minmax(0, 1fr); }
-    .archive li a { margin-inline-end: 0; }
-    .archive time:last-child {
-      grid-column: 2;
-      margin-inline-start: 2rem;
-    }
   }
 </style>
