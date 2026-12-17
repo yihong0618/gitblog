@@ -54,6 +54,7 @@ const articles = posts.map(({ id, filePath, data, rendered }) => {
     href: getPostUrl(id, filePath, locale),
     date: date.format("YYYY-MM-DD"),
     ...frontmatter.stats,
+    interactions: frontmatter.stats.reactions + frontmatter.stats.comments,
   };
 });
 
@@ -78,8 +79,8 @@ const totals = {
   Words: articles.reduce((n, post) => n + post.words, 0),
   "Posting days": new Set(articles.map(post => post.date)).size,
 };
-const headings = { reactions: "Most reactions", comments: "Most comments", words: "Longest posts" };
-const rankings = (["reactions", "comments", "words"] as const).map(metric => ({
+const headings = { interactions: "Most interactions", words: "Longest posts" };
+const rankings = (["interactions", "words"] as const).map(metric => ({
   metric,
   rows: articles
     .filter(post => post[metric] > 0)
@@ -158,7 +159,14 @@ const rankings = (["reactions", "comments", "words"] as const).map(metric => ({
         <ol>
           {rows.map(post => (
             <li>
-              <a href={post.href}>{post.title}</a>
+              <div>
+                <a href={post.href}>{post.title}</a>
+                {metric === "interactions" && (
+                  <small>
+                    {post.reactions.toLocaleString(locale)} reactions · {post.comments.toLocaleString(locale)} comments
+                  </small>
+                )}
+              </div>
               <span>{post[metric].toLocaleString(locale)}{metric === "words" && " words"}</span>
             </li>
           ))}
@@ -277,6 +285,10 @@ const rankings = (["reactions", "comments", "words"] as const).map(metric => ({
   }
   .stats ol span {
     white-space: nowrap;
+  }
+  .stats ol small {
+    display: block;
+    color: var(--muted-foreground);
   }
   .stats ol li {
     display: flex;
