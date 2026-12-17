@@ -37,7 +37,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
       issues: read
       id-token: write
@@ -137,8 +136,10 @@ jobs:
             --title "yihong0618's Blog" \
             --base-url "$BASE_URL" \
             --feed
-      - name: Add dependencies for Issue line breaks and image optimization
-        run: npm pkg set --prefix output dependencies.remark-breaks=4.0.0 dependencies.parse5=8.1.1
+      - name: Add site and artifact verification dependencies
+        run: |
+          npm pkg set --prefix output dependencies.remark-breaks=4.0.0 dependencies.parse5=8.1.1 \
+            'devDependencies.@actions/artifact=2.1.8'
       - name: Cache installed Astro dependencies
         id: cache-node-modules
         uses: actions/cache@v5
@@ -197,19 +198,28 @@ jobs:
         with:
           name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: output/dist
-      - name: Wait for Pages artifact to appear in this run
+      # The REST API can see the upload before deploy-pages' listArtifacts() does.
+      - name: Wait for Pages artifact to be visible to deploy-pages
+        uses: actions/github-script@v8
         env:
           ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
-        run: |
-          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT_NAME"
-          for delay in 0 1 2 4 8 16; do
-            sleep "$delay"
-            if gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .id' | grep -Fxq "$ARTIFACT_ID"; then
-              exit 0
-            fi
-          done
-          echo "::error::Uploaded Pages artifact $ARTIFACT_ID did not appear in run $GITHUB_RUN_ID"
-          exit 1
+        with:
+          script: |
+            const { DefaultArtifactClient } = require('./output/node_modules/@actions/artifact')
+            const { setTimeout: sleep } = require('node:timers/promises')
+            const client = new DefaultArtifactClient()
+            const { ARTIFACT_ID, PAGES_ARTIFACT_NAME } = process.env
+            for (const delay of [0, 1, 2, 4, 8, 16]) {
+              await sleep(delay * 1000)
+              try {
+                const { artifacts } = await client.listArtifacts()
+                const matches = artifacts.filter(a => a.name === PAGES_ARTIFACT_NAME)
+                if (matches.length === 1 && String(matches[0].id) === ARTIFACT_ID) return
+              } catch (error) {
+                core.warning(error.message)
+              }
+            }
+            core.setFailed(`Could not verify Pages artifact ${PAGES_ARTIFACT_NAME} (${ARTIFACT_ID})`)
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
