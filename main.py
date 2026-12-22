@@ -208,20 +208,17 @@ def add_md_header(md, repo_name):
         md.write("\n")
 
 
-def add_md_label(repo, md, me):
-    labels = get_repo_labels(repo)
+def label_sort_key(label):
+    if re.fullmatch(r"[0-9]{4}", label.name):
+        return (1, -int(label.name))
 
-    # sort lables by description info if it exists, otherwise sort by name,
-    # for example, we can let the description start with a number (1#Java, 2#Docker, 3#K8s, etc.)
-    labels = sorted(
-        labels,
-        key=lambda x: (
-            x.description is None,
-            x.description == "",
-            x.description,
-            x.name,
-        ),
-    )
+    # Keep custom description ordering for topics, then fall back to the name.
+    description = label.description
+    return (0, description is None, description == "", description, label.name)
+
+
+def add_md_label(repo, md, me):
+    labels = sorted(get_repo_labels(repo), key=label_sort_key)
 
     with open(md, "a+", encoding="utf-8") as md:
         for label in labels:
@@ -232,7 +229,7 @@ def add_md_label(repo, md, me):
             issues = get_issues_from_label(repo, label)
             issues = list(sorted(issues, key=lambda x: x.created_at, reverse=True))
             if len(issues) != 0:
-                md.write("## " + label.name + "\n\n")
+                md.write(f"\n## {label.name}\n\n")
             i = 0
             for issue in issues:
                 if not issue:
@@ -245,7 +242,6 @@ def add_md_label(repo, md, me):
                     i += 1
             if i > ANCHOR_NUMBER:
                 md.write("</details>\n")
-                md.write("\n")
 
 
 def get_to_generate_issues(repo, dir_name, issue_number=None):
